@@ -4,7 +4,7 @@ A Python job feed that cleans 325 messy job posts into a fresher-only feed, serv
 and shows it on a mobile-first web page with a city filter and a search box.
 
 - **GitHub:** https://github.com/apex-parzival/job-feed_beep
-- **Live demo:** see [the bottom of this page](#live-link)
+- **Live demo:** https://job-feed-beep.vercel.app/
 
 ---
 
@@ -235,4 +235,4 @@ cleaned up so each one states its goal and constraints clearly.
 
 ## Live link
 
-**Vercel:** _add link here_
+**Vercel:** https://job-feed-beep.vercel.app/
