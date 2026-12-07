@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fresher Jobs · Pehla Kadam</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1a1d21; --muted: #5f6670;
+    --line: #e3e6ea; --accent: #1f6feb; --tag: #eef3fd;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 1; background: var(--card);
+           border-bottom: 1px solid var(--line); padding: 12px 16px; }
+  h1 { font-size: 1.15rem; margin: 0 0 10px; }
+  .filters { display: grid; gap: 8px; }
+  input, select { width: 100%; font: inherit; padding: 10px 12px; min-height: 44px;
+                  border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  main { padding: 12px 16px 32px; max-width: 720px; margin: 0 auto; }
+  #status { color: var(--muted); font-size: .9rem; margin: 4px 0 12px; min-height: 1.3em; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  li a { display: block; padding: 14px; color: inherit; text-decoration: none; }
+  li a:focus-visible { outline: 2px solid var(--accent); border-radius: 12px; }
+  .title { font-weight: 600; margin: 0 0 2px; }
+  .company { color: var(--muted); margin: 0 0 8px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: .8rem; }
+  .meta span { background: var(--tag); padding: 3px 8px; border-radius: 999px; }
+  .empty { text-align: center; color: var(--muted); padding: 32px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (min-width: 600px) {
+    .filters { grid-template-columns: 1fr 200px; }
+    header { padding: 16px max(16px, calc((100% - 720px) / 2 + 16px)); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fresher jobs</h1>
+  <div class="filters" role="search">
+    <label class="sr-only" for="q">Search by role</label>
+    <input id="q" type="search" placeholder="Search roles, e.g. analyst" autocomplete="off">
+    <label class="sr-only" for="city">City</label>
+    <select id="city"><option value="">All cities</option></select>
+  </div>
+</header>
+<main>
+  <p id="status" aria-live="polite">Loading jobs…</p>
+  <ul id="list"></ul>
+</main>
+<script>
+  // Same-origin by default; add ?api=https://your-api.example.com to point at another backend.
+  const API = (new URLSearchParams(location.search).get("api") || "").replace(/\/$/, "");
+  const $q = document.getElementById("q"), $city = document.getElementById("city");
+  const $list = document.getElementById("list"), $status = document.getElementById("status");
+  let inflight = null, timer = null;
+
+  function fmtDate(iso) {
+    const d = new Date(iso + "T00:00:00");
+    return isNaN(d) ? iso : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  }
+
+  function card(job) {
+    // Build with textContent (never innerHTML) so job data can't inject markup.
+    const li = document.createElement("li"), a = document.createElement("a");
+    a.href = job.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    const t = document.createElement("p"); t.className = "title"; t.textContent = job.title;
+    const c = document.createElement("p"); c.className = "company"; c.textContent = job.company;
+    const meta = document.createElement("div"); meta.className = "meta";
+    for (const text of [job.city, job.experience, "Posted " + fmtDate(job.posted_on)]) {
+      const s = document.createElement("span"); s.textContent = text; meta.append(s);
+    }
+    a.append(t, c, meta); li.append(a); return li;
+  }
+
+  async function refresh() {
+    if (inflight) inflight.abort();           // drop stale responses while typing
+    inflight = new AbortController();
+    const params = new URLSearchParams();
+    if ($city.value) params.set("city", $city.value);
+    if ($q.value.trim()) params.set("q", $q.value.trim());
+    const pageParams = new URLSearchParams(params);
+    if (API) pageParams.set("api", API);
+    history.replaceState(null, "", pageParams.toString() ? "?" + pageParams : location.pathname);
+    $status.textContent = "Loading jobs…";
+    try {
+      const res = await fetch(`${API}/jobs?${params}`, { signal: inflight.signal });
+      if (!res.ok) throw new Error(res.status);
+      const jobs = await res.json();
+      $list.replaceChildren(...jobs.map(card));
+      $status.textContent = `${jobs.length} fresher job${jobs.length === 1 ? "" : "s"}, newest first`;
+      if (!jobs.length) {
+        const li = document.createElement("li"); li.className = "empty";
+        li.textContent = "No jobs match. Try another city or a shorter search.";
+        $list.append(li);
+      }
+    } catch (e) {
+      if (e.name === "AbortError") return;
+      $list.replaceChildren();
+      $status.textContent = "Couldn't load jobs. Check your connection and try again.";
+    }
+  }
+
+  async function init() {
+    const start = new URLSearchParams(location.search);
+    $q.value = start.get("q") || "";
+    try {
+      const cities = await (await fetch(`${API}/cities`)).json();
+      for (const c of cities) $city.append(new Option(c, c));
+    } catch (_) { /* filter stays at "All cities"; the list still loads */ }
+    $city.value = start.get("city") || "";
+    $q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(refresh, 250); });
+    $city.addEventListener("change", refresh);
+    refresh();
+  }
+  init();
+</script>
+</body>
+</html>
