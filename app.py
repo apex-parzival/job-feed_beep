@@ -3,14 +3,14 @@
 GET /jobs?city=Pune&q=analyst   -> JSON list, newest first (freshers only by default)
 GET /jobs?fresher_only=false    -> include experienced posts too
 GET /cities                     -> cities present in the fresher feed (for the filter)
-GET /                           -> the mobile-first page in static/index.html
+GET /                           -> the mobile-first page in public/index.html (Vercel serves public/ from its CDN)
 """
 import os
 from flask import Flask, jsonify, request, send_from_directory
 
 from jobfeed.feed import load, fresher_feed, search
 
-STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
 JOBS = load()  # 325 posts: small enough to read once at startup
 
 app = Flask(__name__, static_folder=None)
@@ -38,7 +38,7 @@ def cities():
 
 @app.get("/")
 def index():
-    return send_from_directory(STATIC_DIR, "index.html")
+    return send_from_directory(PUBLIC_DIR, "index.html")
 
 
 if __name__ == "__main__":
