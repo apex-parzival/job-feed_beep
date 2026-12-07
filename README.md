@@ -39,7 +39,7 @@ jobfeed/feed.py ── is_fresher() ─► dedupe() ─► normalize_city()  =  
 app.py (Flask) ── GET /jobs?city=&q=   GET /cities   GET /
         │
         ▼
-public/index.html: mobile-first page, city dropdown + debounced search box, calls /jobs
+public/index.html: mobile-first page, city chips + debounced search box, calls /jobs
 ```
 
 The page uses the API rather than reading the JSON file itself, so the cleaning rules live in one place (Python) and the
@@ -91,7 +91,7 @@ page and the API always agree.
 | 2. Wrong number | `min_years` returns `min()` of the numbers found, not the last one. "Fresher" and "Intern" still mean 0. |
 | 3. Duplicates | The dedupe key is lowercased company + lowercased title + **normalised** city. Posts with the same link (after removing `utm_*` parameters) also count as one. The first copy wins. |
 | 4. Search + API | `search()` builds on `fresher_feed()` (or on all deduplicated posts when `fresher_only=False`), filters city through the same alias rules (`Bangalore` = `Bengaluru`), matches the title case-insensitively, and sorts by `posted_on`, newest first. `app.py` exposes it as `GET /jobs?city=Pune&q=analyst` (plus `fresher_only=false`) and `GET /cities`. |
-| 5. Frontend | `public/index.html`: sticky search bar, 44px touch targets, cards for title, company, city, experience and date. The search waits 250 ms after typing stops and cancels outdated requests. Filters are kept in the page URL so it can be shared. Text is inserted with `textContent` (never `innerHTML`) so job data can't inject markup. Loading, empty and error states are shown. |
+| 5. Frontend | `public/index.html`: sticky header with a search box and one-tap city chips, and a card per job. The search waits 250 ms after typing stops and cancels outdated requests. Filters are kept in the page URL so a view can be shared. Text is inserted with `textContent` (never `innerHTML`) so job data can't inject markup. The full list of UI work is in [section 7](#7-ui-polish-and-improvements). |
 | A. Hidden freshers | `fresher_feed` now **filters first, then dedupes** (164 → 176 posts). A test covers it. |
 | B, C, D | Covered by the city and dedupe fixes above. A test checks that the real data has no duplicates and only clean city names. |
 | E. Path | `load()` defaults to an absolute path next to the package and reads UTF-8. |
@@ -103,13 +103,34 @@ into JavaScript, so the page calls the API instead. Pagination was skipped becau
 
 ---
 
-## 7. API
+## 7. UI polish and improvements
+
+After the first working version, the page was redesigned twice and checked at phone size (375px) and desktop size
+(1280px), in both themes, with no console errors. The second pass replaced a generic "AI template" look (purple accent,
+glassy header, rainbow avatars, pill badges) with a calmer, editorial style.
+
+| Area | What was improved |
+|---|---|
+| Visual style | Warm "paper and ink" palette: off-white paper with near-black ink in light mode, warm charcoal with parchment text in dark mode. One burnt-orange accent, used only for focus rings and search highlights. A serif title gives the page its own character. |
+| Theme switcher | A **Device / Light / Dark** switch in the header. The choice is saved in the browser (`localStorage`) and applied before the page paints, so there is no flash of the wrong theme. "Device" follows the phone or computer setting live, and the browser bar colour changes with the theme. |
+| Layout | Solid sticky header that keeps search and filters in reach while scrolling; the list and header line up at every width. Safe-area padding for phones with notches. |
+| City filter | The dropdown became one-tap **city chips** that scroll sideways on phones and wrap on desktop. The selected chip is filled in ink and announced to screen readers (`aria-pressed`). |
+| Search | Search icon, a clear (✕) button, `Esc` clears, `Enter` searches at once, and `/` jumps to the search box from anywhere (shown as a hint on desktop). Matching words are **highlighted** in job titles, built from text nodes so it stays injection-safe. |
+| Job list | One clean panel with a divider between jobs. Each row has neutral company initials, title, company, a pin icon with the city, and a small coloured dot for experience (green for fresher, amber for internship). Dates read as "1 week ago". The whole row is one large tap target that opens the job in a new tab. |
+| States | Quiet pulsing placeholder rows while loading. An empty state with a **Clear filters** button, and an error state with a **Retry** button. A summary line such as "**10** fresher jobs in Pune matching “engineer”". |
+| Accessibility | Labelled controls, a descriptive label on every card link, visible focus rings, a 46px search box and 44px action buttons, and animations turned off for people who ask for reduced motion. |
+| Polish | Page description for link previews, an inline favicon, and a footer noting that the company and jobs are fictional. |
+| API speed | `/jobs` and `/cities` now send `Cache-Control: public, max-age=300`, so browsers and Vercel's CDN can reuse answers for 5 minutes. The data only changes on redeploy. |
+
+---
+
+## 8. API
 
 | Endpoint | Returns |
 |---|---|
 | `GET /jobs?city=Pune&q=analyst` | JSON list of fresher posts, newest first. `city` accepts aliases (`Bangalore`), `q` matches the title (case-insensitive). |
 | `GET /jobs?fresher_only=false` | The same, including experienced posts. |
-| `GET /cities` | Cities in the fresher feed (fills the dropdown). |
+| `GET /cities` | Cities in the fresher feed (fills the city chips). |
 | `GET /` | The frontend page (`public/index.html`). |
 
 Example item:
@@ -119,7 +140,7 @@ Example item:
  "experience": "0 to 1 year", "posted_on": "2026-11-22", "url": "https://jobs.example.com/1"}
 ```
 
-## 8. Run it locally
+## 9. Run it locally
 
 ```bash
 pip install -r requirements.txt
@@ -127,14 +148,14 @@ pytest -q          # 11 passed: the 3 original tests (unchanged) + 8 new ones in
 python app.py      # open http://localhost:5000
 ```
 
-## 9. Deploy
+## 10. Deploy
 
 **Vercel:** Add New → Project → import this repo → Deploy. No config is needed: Vercel finds Flask in
 `requirements.txt`, runs `app.py` as a function for `/jobs` and `/cities`, and serves `public/index.html` at `/`.
 
 **Render (alternative):** New Web Service → Build `pip install -r requirements.txt` → Start `gunicorn app:app`.
 
-## 10. Project structure
+## 11. Project structure
 
 ```
 jobfeed/feed.py        cleaning + search logic (function names unchanged)
@@ -146,7 +167,7 @@ tests/test_search.py   new tests: edge cases, real-data checks, search, API
 ISSUE.md / NOTES.md    the task's issue list / short notes on what changed
 ```
 
-## 11. Honest limits
+## 12. Honest limits
 
 - `Navi Mumbai → Mumbai` comes from the starter's alias table. It is kept, but they are different cities.
 - Two posts with the same company, title and city but different experience still count as one post (the starter's own
@@ -156,7 +177,7 @@ ISSUE.md / NOTES.md    the task's issue list / short notes on what changed
 
 ---
 
-## 12. Prompts used
+## 13. Prompts used
 
 AI (Claude Code) was used for this task, as the brief allows. These are the prompts from the working session,
 cleaned up so each one states its goal and constraints clearly.
@@ -199,6 +220,16 @@ cleaned up so each one states its goal and constraints clearly.
 **8. This README**
 > Write a README covering: the problem statement, the solution, the tech stack, the problems we were asked to solve,
 > the extra problems we found, how each one was solved, the prompts used, and a blank spot for the Vercel link.
+
+**9. Polish the UI**
+> Polish the page's design and improve whatever you can without breaking the API or the hidden tests: better visual
+> hierarchy, quick city chips, a clear button for search, relative dates, dark mode and accessibility. Test it at phone
+> and desktop size in light and dark mode, and list the improvements in the README.
+
+**10. Redesign the themes and add a theme switcher**
+> The dark theme looks AI-generated (purple accent, glassy header, rainbow avatars). Give the page its own calmer
+> look in both themes, and add a Device / Light / Dark switcher that remembers the choice without a flash of the
+> wrong theme on load. Keep everything else working, test both themes, and update the README.
 
 ---
 

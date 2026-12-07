@@ -19,6 +19,9 @@ app = Flask(__name__, static_folder=None)
 @app.after_request
 def allow_cors(resp):
     resp.headers["Access-Control-Allow-Origin"] = "*"  # read-only public data
+    if request.path in ("/jobs", "/cities") and resp.status_code == 200:
+        # The data only changes on redeploy: let browsers and Vercel's CDN reuse answers for 5 minutes.
+        resp.headers["Cache-Control"] = "public, max-age=300, s-maxage=300"
     return resp
 
 
